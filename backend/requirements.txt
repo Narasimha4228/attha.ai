@@ -1,0 +1,10 @@
+fastapi>=0.115
+uvicorn[standard]>=0.34
+pymongo>=4.13
+pydantic-settings>=2.7
+python-dotenv>=1.0
+python-jose[cryptography]>=3.3
+bcrypt>=4.2
+email-validator>=2.2
+slowapi>=0.1.9
+python-multipart>=0.0.20

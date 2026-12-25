@@ -1,0 +1,13 @@
+node_modules
+.venv
+.env
+.env.*
+dist
+__pycache__
+*.py[cod]
+.git
+.vscode
+uploads
+docs
+frontend
+*.tsbuildinfo

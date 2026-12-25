@@ -1,0 +1,11 @@
+node_modules/
+.venv/
+.env
+.env.*
+!.env.example
+dist/
+uploads/
+.vercel/
+__pycache__/
+*.py[cod]
+tsconfig.tsbuildinfo
