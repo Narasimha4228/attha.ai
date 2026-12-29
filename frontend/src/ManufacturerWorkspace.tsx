@@ -28,9 +28,31 @@ export default function ManufacturerWorkspace({
   const isConsultant = user.account_type.includes('consultant') || user.account_type === 'quality_inspector';
   const [activeView, setActiveView] = useState('overview');
   const [navSearch, setNavSearch] = useState('');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
   const [profile, setProfile] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+
+  function navigate(viewId: string) {
+    setActiveView(viewId);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = mobileMenuOpen ? 'hidden' : '';
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     void (async () => {
@@ -73,7 +95,16 @@ export default function ManufacturerWorkspace({
   return (
     <div className="company-shell">
       <header className="company-topbar">
-        <button type="button" className="company-brand ws-brand-btn" onClick={() => setActiveView('overview')}>
+        <button
+          type="button"
+          className="ws-mobile-menu-btn"
+          aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={mobileMenuOpen}
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          {mobileMenuOpen ? '✕' : '☰'}
+        </button>
+        <button type="button" className="company-brand ws-brand-btn" onClick={() => navigate('overview')}>
           Attha<span>.ai</span>
         </button>
         <label className="company-global-search">
@@ -84,7 +115,7 @@ export default function ManufacturerWorkspace({
             placeholder="Search workspace modules…"
           />
         </label>
-        <button className="topbar-icon" aria-label="Notifications" onClick={() => setActiveView('notifications')}>
+        <button className="topbar-icon" aria-label="Notifications" onClick={() => navigate('notifications')}>
           ♢
         </button>
         <button className="company-profile" onClick={onSignOut} title="Sign out">
@@ -96,18 +127,40 @@ export default function ManufacturerWorkspace({
         </button>
       </header>
 
-      <aside className="company-sidebar ws-sidebar">
+      {mobileMenuOpen && (
+        <div
+          className="ws-drawer-backdrop"
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <aside className={`company-sidebar ws-sidebar${mobileMenuOpen ? ' mobile-open' : ''}`}>
+        <div className="ws-drawer-mobile-head">
+          <strong>Navigation</strong>
+          <button type="button" aria-label="Close menu" onClick={() => setMobileMenuOpen(false)}>✕</button>
+        </div>
+
+        <label className="ws-drawer-search">
+          <span>⌕</span>
+          <input
+            value={navSearch}
+            onChange={(e) => setNavSearch(e.target.value)}
+            placeholder="Filter modules…"
+          />
+        </label>
+
         <div className="company-side-hero">
           <span>▦</span>
           <strong>{company?.company_name ?? user.full_name}</strong>
           <small>{user.account_type.replaceAll('_', ' ')}</small>
         </div>
 
-        <button className={activeView === 'overview' ? 'company-nav active' : 'company-nav'} onClick={() => setActiveView('overview')}>
+        <button className={activeView === 'overview' ? 'company-nav active' : 'company-nav'} onClick={() => navigate('overview')}>
           <span>⌂</span>Overview
         </button>
         {(isVendor || isConsultant) && (
-          <button className={activeView === 'wizard' ? 'company-nav active' : 'company-nav'} onClick={() => setActiveView('wizard')}>
+          <button className={activeView === 'wizard' ? 'company-nav active' : 'company-nav'} onClick={() => navigate('wizard')}>
             <span>▧</span>{isVendor ? 'Company Registration' : 'Consultant Profile'}
           </button>
         )}
@@ -122,7 +175,7 @@ export default function ManufacturerWorkspace({
                 <button
                   key={item.id}
                   className={activeView === item.id ? 'company-nav active' : 'company-nav'}
-                  onClick={() => setActiveView(item.id)}
+                  onClick={() => navigate(item.id)}
                 >
                   <span>{item.icon}</span>
                   <em>{item.label}</em>
@@ -136,11 +189,15 @@ export default function ManufacturerWorkspace({
           <b>Need help?</b>
           <a href="mailto:support@attha.ai">Workspace support →</a>
         </div>
+
+        <button type="button" className="ws-drawer-signout" onClick={onSignOut}>
+          Sign out ({user.full_name})
+        </button>
       </aside>
 
       <main className="company-main">
         {activeView === 'overview' ? (
-          <OverviewDashboard user={user} onNavigate={setActiveView} />
+          <OverviewDashboard user={user} onNavigate={navigate} />
         ) : activeView === 'wizard' ? (
           <RegistrationWizard
             user={user}
@@ -156,7 +213,7 @@ export default function ManufacturerWorkspace({
         ) : activeModule ? (
           <ModuleWorkspace moduleDef={activeModule} />
         ) : (
-          <OverviewDashboard user={user} onNavigate={setActiveView} />
+          <OverviewDashboard user={user} onNavigate={navigate} />
         )}
 
         <footer className="company-footer">

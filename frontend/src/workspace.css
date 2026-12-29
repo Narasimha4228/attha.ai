@@ -718,3 +718,375 @@
     max-width: none;
   }
 }
+
+/* ===== Responsive Mobile & Tablet Layout ===== */
+html,
+body {
+  overflow-x: clip;
+}
+
+.ws-mobile-menu-btn,
+.ws-drawer-mobile-head,
+.ws-drawer-search,
+.ws-drawer-signout,
+.ws-drawer-backdrop {
+  display: none;
+}
+
+.ws-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+@media (max-width: 960px) {
+  body .company-shell .ws-mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  body .company-shell .company-global-search {
+    display: none;
+  }
+
+  body .company-shell .company-brand {
+    min-width: 0;
+    margin-right: auto;
+  }
+
+  body .company-shell .company-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    gap: 10px;
+    padding: 0 14px;
+  }
+
+  body .company-shell .company-sidebar.ws-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1200;
+    width: min(290px, 84vw);
+    height: 100dvh;
+    max-height: 100dvh;
+    padding: 14px 12px 24px;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    transform: translateX(-105%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+  }
+
+  body .company-shell .company-sidebar.ws-sidebar.mobile-open {
+    display: flex;
+    flex-direction: column;
+    transform: translateX(0);
+  }
+
+  .ws-drawer-backdrop {
+    display: block;
+  }
+
+  .ws-drawer-mobile-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #ffffff;
+    padding: 2px 4px 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  }
+
+  .ws-drawer-mobile-head strong {
+    font-size: 14px;
+    letter-spacing: 0.02em;
+  }
+
+  .ws-drawer-mobile-head button {
+    width: 34px;
+    height: 34px;
+    border: 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+    font-size: 16px;
+    cursor: pointer;
+  }
+
+  .ws-drawer-search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding: 0 10px;
+    height: 38px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.1);
+    color: #dceaf1;
+    flex-shrink: 0;
+  }
+
+  .ws-drawer-search input {
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: #ffffff;
+    font-size: 14px;
+  }
+
+  .ws-drawer-search input::placeholder {
+    color: rgba(220, 234, 241, 0.72);
+  }
+
+  .ws-drawer-signout {
+    display: block;
+    width: 100%;
+    margin-top: 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  body .company-shell .company-main {
+    margin-left: 0 !important;
+    width: 100%;
+    max-width: 100%;
+    padding: 16px 14px 20px;
+    box-sizing: border-box;
+  }
+
+  body .company-shell .company-side-hero {
+    display: flex;
+  }
+
+  .ws-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ws-domain-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  body .company-shell .company-topbar {
+    height: 56px;
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  body .company-shell .company-brand {
+    font-size: 20px;
+    min-width: 0;
+  }
+
+  body .company-shell .company-profile {
+    min-width: 0;
+    border-left: 0;
+    padding: 0;
+  }
+
+  body .company-shell .company-profile > span:last-child {
+    display: none;
+  }
+
+  body .company-shell .company-main {
+    padding: 12px 10px 18px;
+  }
+
+  body .company-shell .company-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    text-align: left;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+
+  .ws-overview,
+  .ws-module {
+    gap: 14px;
+  }
+
+  .ws-welcome {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .ws-welcome h1 {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  .ws-welcome p {
+    font-size: 13px;
+  }
+
+  .ws-welcome-actions,
+  .ws-head-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ws-welcome-actions button,
+  .ws-head-actions button,
+  .ws-health-pill {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .ws-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .ws-kpi-card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .ws-kpi-card strong {
+    font-size: 22px;
+  }
+
+  .ws-card {
+    padding: 14px;
+    border-radius: 12px;
+    gap: 12px;
+  }
+
+  .ws-card-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .ws-card-head h2 {
+    font-size: 18px;
+  }
+
+  .ws-phase-tabs,
+  .ws-lifecycle-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+
+  .ws-phase-tabs::-webkit-scrollbar,
+  .ws-lifecycle-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ws-phase-tabs button,
+  .ws-flow-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .ws-domain-grid,
+  .ws-form-grid,
+  .ws-details-grid,
+  .ws-factor-bars {
+    grid-template-columns: 1fr;
+  }
+
+  .ws-form-grid input,
+  .ws-form-grid select,
+  .ws-form-grid textarea,
+  .ws-toolbar input {
+    font-size: 16px;
+  }
+
+  .ws-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .ws-toolbar input {
+    max-width: none;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .ws-record-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .ws-record-main {
+    min-width: 0;
+  }
+
+  .ws-record-actions {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .ws-action-btn {
+    flex: 1 1 auto;
+    text-align: center;
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .ws-wizard-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .ws-wizard-actions > div,
+  .ws-wizard-actions button {
+    width: 100%;
+    flex-direction: column;
+  }
+
+  .ws-summary-panel,
+  .ws-create-form,
+  .ws-weights-box {
+    padding: 12px;
+  }
+
+  /* Prevent iOS zoom on auth page inputs */
+  .auth-v2-form input,
+  .auth-v2-form select {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 380px) {
+  .ws-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
