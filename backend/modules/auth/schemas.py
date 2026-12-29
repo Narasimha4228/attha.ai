@@ -74,7 +74,9 @@ class ForgotPasswordRequest(BaseModel):
 
 
 class ResetPasswordRequest(BaseModel):
-    token: Annotated[str, StringConstraints(min_length=32, max_length=300)]
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    token: Annotated[str, StringConstraints(min_length=20, max_length=300)]
     password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
     confirm_password: Annotated[str, StringConstraints(min_length=8, max_length=128)]
 
@@ -82,6 +84,14 @@ class ResetPasswordRequest(BaseModel):
     def validate_password_match(self):
         if self.password != self.confirm_password:
             raise ValueError("Password and confirm_password must match")
+        classes = sum([
+            any(c.islower() for c in self.password),
+            any(c.isupper() for c in self.password),
+            any(c.isdigit() for c in self.password),
+            any(not c.isalnum() for c in self.password),
+        ])
+        if classes < 2:
+            raise ValueError("Password must combine at least two character types (lowercase, uppercase, digit, symbol)")
         return self
 
 

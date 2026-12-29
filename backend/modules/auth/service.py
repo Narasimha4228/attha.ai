@@ -1,4 +1,9 @@
-from datetime import UTC, datetime
+import asyncio
+import logging
+import secrets
+import smtplib
+from datetime import UTC, datetime, timedelta
+from email.message import EmailMessage
 from typing import Any
 from uuid import uuid4
 
@@ -13,6 +18,8 @@ from backend.core.helpers import append_audit_event
 from backend.modules.auth.schemas import AccountType, RegisterRequest
 from backend.modules.companies.service import create_registration_company
 from backend.utils.security import create_access_token, create_refresh_token, hash_password, hash_refresh_token, verify_password
+
+logger = logging.getLogger("attha.api.auth")
 
 
 def safe_user(user: dict[str, Any]) -> dict[str, Any]:
@@ -81,7 +88,7 @@ async def authenticate_user(db, email: str, password: str) -> dict[str, Any]:
     query = {"email": login_value.lower()} if "@" in login_value else {"mobile": login_value}
     user = await db.users.find_one(query)
     if user is None or not verify_password(password, user.get("password_hash", "")):
-        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+        raise HTTPException(status_code=401, detail="Invalid credentials. Please check your email/mobile and password.")
     if user.get("account_status") == "suspended":
         raise HTTPException(status_code=403, detail="This account has been suspended")
     return user
@@ -157,9 +164,84 @@ async def revoke_session_by_id(db, user: dict[str, Any], session_id: str) -> Non
         raise HTTPException(status_code=404, detail="Active session not found")
 
 
-async def request_password_reset(db, email: str) -> None:
-    raise HTTPException(status_code=503, detail="Password reset email delivery is not configured")
+def _send_reset_email(to_email: str, reset_link: str) -> None:
+    msg = EmailMessage()
+    msg["Subject"] = "Reset your Attha.ai password"
+    msg["From"] = settings.smtp_from or settings.smtp_user or "no-reply@attha.ai"
+    msg["To"] = to_email
+    msg.set_content(
+        f"Hello,\n\n"
+        f"We received a request to reset your Attha.ai password.\n"
+        f"Open the link below within 30 minutes to choose a new password:\n\n"
+        f"{reset_link}\n\n"
+        f"If you did not request this, you can safely ignore this email.\n"
+    )
+    with smtplib.SMTP(settings.smtp_host or "", settings.smtp_port, timeout=15) as server:
+        if settings.smtp_use_tls:
+            server.starttls()
+        if settings.smtp_user and settings.smtp_password:
+            server.login(settings.smtp_user, settings.smtp_password)
+        server.send_message(msg)
 
 
-async def reset_password(db, token: str, password: str) -> None:
-    raise HTTPException(status_code=503, detail="Password reset email delivery is not configured")
+async def request_password_reset(db, email: str) -> dict[str, Any]:
+    if not settings.smtp_host or not (settings.smtp_from or settings.smtp_user):
+        raise HTTPException(
+            status_code=503,
+            detail="Password reset email service is not configured yet. Please contact support@attha.ai for assistance.",
+        )
+
+    normalized = email.strip().lower()
+    user = await db.users.find_one({"email": normalized}, {"_id": 1, "user_id": 1, "email": 1, "account_status": 1})
+    if user and user.get("account_status") != "suspended":
+        raw_token = secrets.token_urlsafe(32)
+        now = datetime.now(UTC)
+        await db.password_resets.update_many(
+            {"userId": user["_id"], "usedAt": None},
+            {"$set": {"usedAt": now}},
+        )
+        await db.password_resets.insert_one({
+            "userId": user["_id"],
+            "tokenHash": hash_refresh_token(raw_token),
+            "createdAt": now,
+            "expiresAt": now + timedelta(minutes=30),
+            "usedAt": None,
+        })
+        reset_link = f"{settings.web_origin.rstrip('/')}/?reset_token={raw_token}"
+        try:
+            await asyncio.to_thread(_send_reset_email, user["email"], reset_link)
+        except Exception as exc:
+            logger.error("Failed to send password reset email: %s", type(exc).__name__)
+            await db.password_resets.delete_one({"tokenHash": hash_refresh_token(raw_token)})
+            raise HTTPException(status_code=503, detail="Unable to send password reset email right now. Please try again later.") from None
+        await append_audit_event(db, action="auth.password.reset_requested", actor=user, entity_type="user", entity_id=user["user_id"])
+
+    return {"message": "If an account exists for this email, a password reset link has been sent."}
+
+
+async def reset_password(db, token: str, password: str) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    token_hash = hash_refresh_token(token.strip())
+    reset_doc = await db.password_resets.find_one_and_update(
+        {"tokenHash": token_hash, "usedAt": None, "expiresAt": {"$gt": now}},
+        {"$set": {"usedAt": now}},
+        return_document=ReturnDocument.BEFORE,
+    )
+    if reset_doc is None:
+        raise HTTPException(status_code=400, detail="Invalid or expired password reset token.")
+
+    user = await db.users.find_one({"_id": reset_doc["userId"]})
+    if user is None or user.get("account_status") == "suspended":
+        raise HTTPException(status_code=400, detail="Account is unavailable for password reset.")
+
+    await db.users.update_one(
+        {"_id": user["_id"]},
+        {"$set": {"password_hash": hash_password(password), "updated_at": now}},
+    )
+    # Revoke all active sessions so any compromised session is immediately logged out.
+    await db.sessions.update_many(
+        {"userId": user["_id"], "revokedAt": None},
+        {"$set": {"revokedAt": now}},
+    )
+    await append_audit_event(db, action="auth.password.reset_completed", actor=user, entity_type="user", entity_id=user["user_id"])
+    return {"message": "Password reset successful. You can now sign in with your new password."}

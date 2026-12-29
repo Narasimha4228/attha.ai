@@ -43,6 +43,8 @@ async def _ensure_indexes(db) -> None:
     await db.companies.create_index("machinery_capabilities", name="companies_machinery")
     await db.sessions.create_index("tokenHash", unique=True)
     await db.sessions.create_index("expiresAt", expireAfterSeconds=0)
+    await db.password_resets.create_index("tokenHash", unique=True)
+    await db.password_resets.create_index("expiresAt", expireAfterSeconds=0)
     await db.requirements.create_index([("owner_id", ASCENDING), ("created_at", DESCENDING)], name="requirements_owner_created")
 
     # Domain unique ID indexes
@@ -135,7 +137,12 @@ async def connect_database(app: Any) -> None:
         logger.warning("MONGODB_URI is not configured; database-backed routes will return 503")
         return
 
-    client = AsyncMongoClient(settings.mongodb_uri, serverSelectionTimeoutMS=5000, tz_aware=True)
+    mongo_uri = settings.mongodb_uri.strip().strip('"').strip("'")
+    if not (mongo_uri.startswith("mongodb://") or mongo_uri.startswith("mongodb+srv://")):
+        logger.error("MONGODB_URI has an invalid scheme (must start with mongodb:// or mongodb+srv://)")
+        return
+
+    client = AsyncMongoClient(mongo_uri, serverSelectionTimeoutMS=5000, tz_aware=True)
     try:
         await client.admin.command("ping")
         db = client[settings.mongodb_database]

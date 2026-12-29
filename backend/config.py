@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     login_rate_limit: str = "5/minute"
     web_origin: str = "http://localhost:5173"
     cookie_secure: bool = False
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_user: str | None = None
+    smtp_password: str | None = None
+    smtp_from: str | None = None
+    smtp_use_tls: bool = True
 
 
 settings = Settings()

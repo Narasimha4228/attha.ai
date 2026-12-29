@@ -90,10 +90,12 @@ async def mfa_verify(payload: MfaVerifyRequest, user=Depends(get_current_user)):
 
 
 @router.post("/password/forgot", responses={503: {"description": "Email delivery provider is not configured"}})
-async def forgot_password(payload: ForgotPasswordRequest, db=Depends(get_db)):
-    await service.request_password_reset(db, str(payload.email))
+@limiter.limit("5/minute")
+async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=Depends(get_db)):
+    return success(request, await service.request_password_reset(db, str(payload.email)))
 
 
-@router.post("/password/reset", responses={503: {"description": "Email delivery provider is not configured"}})
-async def reset_password(payload: ResetPasswordRequest, db=Depends(get_db)):
-    await service.reset_password(db, payload.token, payload.password)
+@router.post("/password/reset")
+@limiter.limit("5/minute")
+async def reset_password(payload: ResetPasswordRequest, request: Request, db=Depends(get_db)):
+    return success(request, await service.reset_password(db, payload.token, payload.password))
