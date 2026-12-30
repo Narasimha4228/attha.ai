@@ -18,58 +18,61 @@
   gap: 9px;
   padding: 9px 12px;
   border-radius: 10px;
-  border: 0;
-  background: rgba(13, 148, 136, 0.08);
-  color: #0f766e;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(20, 184, 166, 0.18);
+  color: #ffffff;
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 
 .ind-menu-toggle:hover {
-  background: rgba(13, 148, 136, 0.14);
+  background: rgba(20, 184, 166, 0.28);
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .ind-menu-toggle em {
   flex: 1;
   font-style: normal;
   text-align: left;
+  color: #ffffff;
 }
 
 .ind-submenu {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: 4px 0 6px 10px;
+  gap: 3px;
+  margin: 6px 0 8px 10px;
   padding-left: 10px;
-  border-left: 2px solid #ccfbf1;
+  border-left: 2px solid rgba(94, 234, 212, 0.45);
 }
 
 .ind-submenu button {
   border: 0;
   background: transparent;
   text-align: left;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 8px;
   font-size: 12.5px;
-  color: #334155;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.88);
   cursor: pointer;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   transition: background 0.12s ease, color 0.12s ease;
 }
 
 .ind-submenu button:hover {
-  background: #f1f5f9;
-  color: #0f172a;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 
 .ind-submenu button.active {
   background: #0d9488;
   color: #ffffff;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 /* Badges */
