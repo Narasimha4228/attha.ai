@@ -60,6 +60,7 @@ PLATFORM_DOMAINS = [
     {"id": "users", "number": "02", "name": "User & Role Management", "phase": "Foundation", "basePath": "/api/v1/users", "state": "implemented"},
     {"id": "registry", "number": "03", "name": "Manufacturer Registry", "phase": "Foundation", "basePath": "/api/v1/vendors", "state": "implemented"},
     {"id": "classification", "number": "04", "name": "Industry Classification", "phase": "Foundation", "basePath": "/api/v1/classifications", "state": "implemented"},
+    {"id": "indents", "number": "05a", "name": "Principal Indent Management", "phase": "Marketplace", "basePath": "/api/v1/indents", "state": "implemented"},
     {"id": "requirements", "number": "05", "name": "Requirements Management", "phase": "Marketplace", "basePath": "/api/v1/requirements", "state": "implemented"},
     {"id": "matchmaking", "number": "06", "name": "AI Matchmaking", "phase": "Marketplace", "basePath": "/api/v1/matching", "state": "implemented"},
     {"id": "rfq", "number": "07", "name": "RFQ Management", "phase": "Marketplace", "basePath": "/api/v1/rfqs", "state": "implemented"},

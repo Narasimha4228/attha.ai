@@ -102,7 +102,7 @@ export default function App() {
           }}
         />
       ) : (
-        <ManufacturerWorkspace user={user} onSignOut={() => void signOut()} />
+        <ManufacturerWorkspace user={user} onSignOut={() => void signOut()} onNotify={notify} />
       )}
     </>
   );

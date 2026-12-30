@@ -35,6 +35,7 @@ from backend.modules.finance.routes import (
     refunds_router,
     settlements_router,
 )
+from backend.modules.indents.routes import router as indents_router
 from backend.modules.integrations.routes import router as integrations_router
 from backend.modules.matching.routes import router as matching_router
 from backend.modules.milestones.routes import approvals_router as milestone_approvals_router
@@ -153,6 +154,7 @@ app.include_router(user_router, prefix="/api/v1/users", tags=["02 - Users & Role
 app.include_router(vendors_router, prefix="/api/v1/vendors", tags=["03 - Manufacturer Registry"])
 app.include_router(company_router, prefix="/api/v1/companies", tags=["03b - Companies (Legacy Compatible)"])
 app.include_router(classifications_router, prefix="/api/v1/classifications", tags=["04 - Industry Classification"])
+app.include_router(indents_router, prefix="/api/v1", tags=["05a - Principal Indent Management"])
 app.include_router(requirement_router, prefix="/api/v1/requirements", tags=["05 - Requirements Management"])
 
 # 06-10 Marketplace & Procurement

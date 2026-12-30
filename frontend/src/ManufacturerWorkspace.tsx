@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from './api';
+import IndentManagement from './components/indents/IndentManagement';
+import type { IndentViewId } from './components/indents/types';
 import LedgerPanel from './components/LedgerPanel';
 import MatchmakingPanel from './components/MatchmakingPanel';
 import ModuleWorkspace from './components/ModuleWorkspace';
@@ -17,16 +19,30 @@ const SPECIAL_ITEMS: NavItem[] = [
   { id: 'ledger', label: 'Settlement & Ledger', icon: '📒', phase: 'Finance' },
 ];
 
+const INDENT_MENU_ITEMS: { id: IndentViewId; label: string; icon: string }[] = [
+  { id: 'indents-dashboard', label: 'Indent Dashboard', icon: '📊' },
+  { id: 'indents-new', label: 'Raise New Indent', icon: '＋' },
+  { id: 'indents-all', label: 'All Indents', icon: '📋' },
+  { id: 'indents-drafts', label: 'Draft Indents', icon: '📝' },
+  { id: 'indents-pending', label: 'Pending Approvals', icon: '⏳' },
+  { id: 'indents-approved', label: 'Approved Indents', icon: '✅' },
+  { id: 'indents-rejected', label: 'Rejected / Returned Indents', icon: '↩' },
+  { id: 'indents-tracking', label: 'Indent Tracking', icon: '🚚' },
+];
+
 export default function ManufacturerWorkspace({
   user,
   onSignOut,
+  onNotify,
 }: {
   user: AuthUser;
   onSignOut: () => void;
+  onNotify: (message: string, type: 'success' | 'error' | 'info') => void;
 }) {
   const isVendor = user.account_type === 'vendor' || user.account_type === 'manufacturer';
   const isConsultant = user.account_type.includes('consultant') || user.account_type === 'quality_inspector';
   const [activeView, setActiveView] = useState('overview');
+  const [indentMenuOpen, setIndentMenuOpen] = useState(true);
   const [navSearch, setNavSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [company, setCompany] = useState<Company | null>(null);
@@ -159,6 +175,33 @@ export default function ManufacturerWorkspace({
         <button className={activeView === 'overview' ? 'company-nav active' : 'company-nav'} onClick={() => navigate('overview')}>
           <span>⌂</span>Overview
         </button>
+        <div className="ind-menu-group">
+          <button
+            type="button"
+            className="ind-menu-toggle"
+            aria-expanded={indentMenuOpen}
+            onClick={() => setIndentMenuOpen((open) => !open)}
+          >
+            <span>📑</span>
+            <em>Indent Management</em>
+            <span>{indentMenuOpen ? '▾' : '▸'}</span>
+          </button>
+          {indentMenuOpen && (
+            <div className="ind-submenu">
+              {INDENT_MENU_ITEMS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={activeView === item.id ? 'active' : ''}
+                  onClick={() => navigate(item.id)}
+                >
+                  <span>{item.icon}</span>
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {(isVendor || isConsultant) && (
           <button className={activeView === 'wizard' ? 'company-nav active' : 'company-nav'} onClick={() => navigate('wizard')}>
             <span>▧</span>{isVendor ? 'Company Registration' : 'Consultant Profile'}
@@ -205,6 +248,13 @@ export default function ManufacturerWorkspace({
             profile={profile}
             onCompanyChange={setCompany}
             onProfileChange={setProfile}
+          />
+        ) : activeView.startsWith('indents-') ? (
+          <IndentManagement
+            view={activeView as IndentViewId}
+            user={user}
+            onNavigate={(v) => navigate(v)}
+            onNotify={onNotify}
           />
         ) : activeView === 'matching' ? (
           <MatchmakingPanel />

@@ -97,6 +97,12 @@ async def _ensure_indexes(db) -> None:
         ("ai_jobs", "job_id"),
         ("fabric_transactions", "tx_id"),
         ("document_hashes", "hash_id"),
+        ("indents", "indent_id"),
+        ("indents", "indent_number"),
+        ("indent_items", "item_id"),
+        ("indent_documents", "document_id"),
+        ("indent_approvals", "approval_id"),
+        ("indent_audit_logs", "log_id"),
     ]
     for col_name, id_field in unique_id_specs:
         index_name = f"{col_name}_{id_field}_uniq"
@@ -126,6 +132,13 @@ async def _ensure_indexes(db) -> None:
     await db.milestone_approvals.create_index("milestone_id", name="approvals_milestone")
     await db.journal_entries.create_index("created_at", name="journals_created")
     await db.document_hashes.create_index("sha256_hash", name="doc_hashes_sha256")
+    await db.indents.create_index([("principal_id", ASCENDING), ("status", ASCENDING), ("created_at", DESCENDING)], name="indents_principal_status_created")
+    await db.indent_items.create_index("indent_id", name="indent_items_indent")
+    await db.indent_documents.create_index("indent_id", name="indent_docs_indent")
+    await db.indent_approvals.create_index([("indent_id", ASCENDING), ("revision", DESCENDING)], name="indent_approvals_indent_rev")
+    await db.indent_approvals.create_index([("approver_user_id", ASCENDING), ("decision", ASCENDING)], name="indent_approvals_user_decision")
+    await db.indent_audit_logs.create_index([("indent_id", ASCENDING), ("created_at", DESCENDING)], name="indent_audit_indent_created")
+    await db.indent_upload_tokens.create_index("expires_at", expireAfterSeconds=0, name="indent_upload_tokens_ttl")
 
 
 async def connect_database(app: Any) -> None:

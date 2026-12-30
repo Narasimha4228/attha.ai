@@ -9,6 +9,7 @@ const DOMAIN_ROUTES: Record<string, string> = {
   users: 'users',
   registry: 'vendors',
   classification: 'classifications',
+  indents: 'indents-dashboard',
   requirements: 'requirements',
   matchmaking: 'matching',
   rfq: 'rfqs',
@@ -91,7 +92,8 @@ export default function OverviewDashboard({
               ● {online ? 'All systems online' : 'Service degraded'}
             </span>
           )}
-          <button className="company-primary" onClick={() => onNavigate('requirements')}>＋ New Requirement</button>
+          <button className="company-primary" onClick={() => onNavigate('indents-new')}>＋ Raise Indent</button>
+          <button className="company-secondary" onClick={() => onNavigate('requirements')}>New Requirement</button>
           <button className="company-secondary" onClick={() => onNavigate('matching')}>Find Manufacturers</button>
         </div>
       </div>
