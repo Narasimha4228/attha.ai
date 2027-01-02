@@ -1,15 +1,19 @@
-"""FastAPI REST endpoints for Principal Indent Management (/api/v1/indents & /api/v1/approvals/my-pending)."""
+"""FastAPI REST & WebSocket endpoints for Shared Principal Indent Management."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import FileResponse
+from jose import JWTError, jwt
 
+from backend.config import settings
 from backend.database import get_db
 from backend.middleware.auth import get_current_user
-from backend.modules.indents import service
+from backend.modules.indents import service, sync_service
+from backend.modules.indents.events import indent_ws_hub
 from backend.modules.indents.schemas import (
     ApprovalDecisionPayload,
     AssignApproversPayload,
@@ -25,11 +29,69 @@ from backend.modules.indents.schemas import (
     IndentUpdate,
 )
 from backend.utils.responses import success
+from backend.utils.security import get_jwt_secret
 
 router = APIRouter()
 
 
-# ─── Dashboard & Approver Lookup ─────────────────────────────────────────────
+def _decision_event_name(stage: str | None, decision: str) -> str:
+    if decision == "RETURNED":
+        return "indent.returned"
+    if stage == "TECHNICAL_REVIEW":
+        return "indent.technical_approved" if decision == "APPROVED" else "indent.technical_rejected"
+    if stage == "FINANCIAL_REVIEW":
+        return "indent.financial_approved" if decision == "APPROVED" else "indent.financial_rejected"
+    if stage == "FINAL_APPROVAL":
+        return "indent.final_approved" if decision == "APPROVED" else "indent.rejected"
+    return "indent.final_approved" if decision == "APPROVED" else "indent.rejected"
+
+
+# ─── Real-Time WebSocket (Authorised Broadcasts Only) ────────────────────────
+
+@router.websocket("/ws/indents")
+async def indent_events_ws(websocket: WebSocket):
+    db = getattr(websocket.app.state, "db", None)
+    token = websocket.cookies.get("attha_access") or websocket.query_params.get("token")
+    if not db or not token:
+        await websocket.close(code=1008)
+        return
+    try:
+        claims = jwt.decode(
+            token,
+            get_jwt_secret(),
+            algorithms=["HS256"],
+            issuer=settings.jwt_issuer,
+            options={"require_exp": True, "require_iss": True},
+        )
+        if claims.get("type") != "access":
+            raise JWTError("Unexpected token type")
+        user = await db.users.find_one({"_id": ObjectId(claims["sub"])})
+        if not user or user.get("account_status") == "suspended":
+            await websocket.close(code=1008)
+            return
+    except Exception:
+        await websocket.close(code=1008)
+        return
+
+    conn = await indent_ws_hub.connect(websocket, user)
+    try:
+        while True:
+            # Keep socket alive; respond to lightweight ping frames
+            msg = await websocket.receive_text()
+            if msg == "ping":
+                await websocket.send_text("pong")
+    except WebSocketDisconnect:
+        indent_ws_hub.disconnect(conn)
+    except Exception:
+        indent_ws_hub.disconnect(conn)
+
+
+# ─── Role-Specific Dashboards & Lookup ───────────────────────────────────────
+
+@router.get("/dashboard/{role_dashboard}", summary="Live role-specific dashboard over the single authoritative indent record")
+async def role_dashboard(role_dashboard: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    return success(request, await sync_service.get_role_dashboard(db, role_dashboard, user))
+
 
 @router.get("/indents/summary", summary="Indent dashboard summary KPIs and charts")
 async def indent_summary(request: Request, db=Depends(get_db), user=Depends(get_current_user)):
@@ -47,7 +109,7 @@ async def my_pending_approvals(request: Request, db=Depends(get_db), user=Depend
     return success(request, rows, {"total": len(rows)})
 
 
-# ─── Indent CRUD & Lifecycle ─────────────────────────────────────────────────
+# ─── Shared Indent CRUD & Lifecycle ──────────────────────────────────────────
 
 @router.post(
     "/indents",
@@ -57,10 +119,11 @@ async def my_pending_approvals(request: Request, db=Depends(get_db), user=Depend
 )
 async def create_indent(payload: IndentCreate, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
     indent = await service.create_indent(db, payload, user)
+    await sync_service.broadcast_indent_event(db, "indent.created", indent["indent_id"], user)
     return success(request, {"indent": indent})
 
 
-@router.get("/indents", summary="List indents visible to the authenticated Principal or approver")
+@router.get("/indents", summary="List shared indents visible to the authenticated role and stage")
 async def list_indents(
     request: Request,
     page: int = Query(default=1, ge=1),
@@ -74,7 +137,7 @@ async def list_indents(
     db=Depends(get_db),
     user=Depends(get_current_user),
 ):
-    rows, total = await service.list_indents(
+    rows, total = await sync_service.get_shared_indent_list(
         db,
         user,
         page=page,
@@ -89,9 +152,14 @@ async def list_indents(
     return success(request, rows, {"total": total, "page": page, "limit": limit})
 
 
-@router.get("/indents/{indent_id}", summary="Get complete indent details including BOQ, documents, approvals, timeline and RFQs")
+@router.get("/indents/{indent_id}", summary="Get shared indent detail filtered by caller permissions and confidentiality")
 async def get_indent(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.get_indent_detail(db, indent_id, user))
+    return success(request, await sync_service.get_shared_indent_detail(db, indent_id, user))
+
+
+@router.get("/indents/{indent_id}/visibility", summary="Inspect caller's computed permissions, visible tabs, and allowed actions")
+async def indent_visibility(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    return success(request, await sync_service.get_shared_indent_visibility(db, indent_id, user))
 
 
 @router.patch(
@@ -100,7 +168,9 @@ async def get_indent(indent_id: str, request: Request, db=Depends(get_db), user=
     responses={409: {"description": "Indent is not editable in its current status"}},
 )
 async def update_indent(indent_id: str, payload: IndentUpdate, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, {"indent": await service.update_indent(db, indent_id, payload, user)})
+    updated = await service.update_indent(db, indent_id, payload, user)
+    await sync_service.sync_indent_pointer_fields(db, updated["indent_id"])
+    return success(request, {"indent": updated})
 
 
 @router.delete(
@@ -119,31 +189,50 @@ async def validate_indent(indent_id: str, request: Request, db=Depends(get_db), 
 
 @router.post(
     "/indents/{indent_id}/submit",
-    summary="Submit a validated DRAFT or RETURNED indent into the approval workflow",
+    summary="Submit a validated DRAFT or RETURNED indent into the shared approval workflow",
     responses={409: {"description": "Already submitted or invalid transition"}, 422: {"description": "Validation failed"}},
 )
 async def submit_indent(indent_id: str, request: Request, payload: IndentSubmitPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.submit_indent(db, indent_id, payload or IndentSubmitPayload(), user))
+    res = await service.submit_indent(db, indent_id, payload or IndentSubmitPayload(), user)
+    await sync_service.broadcast_indent_event(db, "indent.submitted", res["indent"]["indent_id"], user)
+    return success(request, res)
 
 
 @router.post("/indents/{indent_id}/cancel", summary="Cancel an indent prior to RFQ issuance")
 async def cancel_indent(indent_id: str, request: Request, payload: IndentReasonPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, {"indent": await service.cancel_indent(db, indent_id, payload or IndentReasonPayload(), user)})
+    res = await service.cancel_indent(db, indent_id, payload or IndentReasonPayload(), user)
+    await sync_service.broadcast_indent_event(db, "indent.cancelled", res["indent_id"], user, remarks=(payload.reason if payload else None))
+    return success(request, {"indent": res})
 
 
 @router.post("/indents/{indent_id}/hold", summary="Place an active review indent on hold")
 async def hold_indent(indent_id: str, request: Request, payload: IndentReasonPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, {"indent": await service.hold_indent(db, indent_id, payload or IndentReasonPayload(), user)})
+    res = await service.hold_indent(db, indent_id, payload or IndentReasonPayload(), user)
+    await sync_service.sync_indent_pointer_fields(db, res["indent_id"])
+    return success(request, {"indent": res})
 
 
 @router.post("/indents/{indent_id}/resume", summary="Resume an ON_HOLD indent")
 async def resume_indent(indent_id: str, request: Request, payload: IndentReasonPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, {"indent": await service.resume_indent(db, indent_id, payload or IndentReasonPayload(), user)})
+    res = await service.resume_indent(db, indent_id, payload or IndentReasonPayload(), user)
+    await sync_service.sync_indent_pointer_fields(db, res["indent_id"])
+    return success(request, {"indent": res})
 
 
 @router.get("/indents/{indent_id}/timeline", summary="Get auditable activity timeline for an indent")
 async def indent_timeline(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    vis = await sync_service.get_shared_indent_visibility(db, indent_id, user)
+    if not vis["can_view"] or "timeline" not in vis["visible_tabs"]:
+        raise HTTPException(status_code=403, detail="You do not have permission to view this indent timeline.")
     return success(request, await service.get_timeline(db, indent_id, user))
+
+
+@router.get("/indents/{indent_id}/approval-history", summary="Get immutable approval history (hidden from manufacturers)")
+async def indent_approval_history(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    vis = await sync_service.get_shared_indent_visibility(db, indent_id, user)
+    if not vis["can_view"] or "approvals" not in vis["visible_tabs"]:
+        raise HTTPException(status_code=403, detail="You do not have permission to view internal approval history.")
+    return success(request, await service.list_indent_approvals(db, indent_id, user))
 
 
 # ─── BOQ Items ───────────────────────────────────────────────────────────────
@@ -213,8 +302,10 @@ async def document_download_url(indent_id: str, document_id: str, request: Reque
 
 @router.get("/indents/{indent_id}/documents/{document_id}/download", summary="Download an attached indent document securely")
 async def download_document(indent_id: str, document_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    vis = await sync_service.get_shared_indent_visibility(db, indent_id, user)
+    if not vis["can_view"]:
+        raise HTTPException(status_code=403, detail="Not authorized to download this document.")
     indent = await service.get_indent_or_404(db, indent_id)
-    await service.assert_indent_access(db, indent, user)
     drec = await db.indent_documents.find_one({"indent_id": indent["indent_id"], "document_id": document_id})
     if drec is None or not drec.get("stored_path"):
         raise HTTPException(status_code=404, detail="Stored document file not found")
@@ -229,31 +320,67 @@ async def delete_document(indent_id: str, document_id: str, request: Request, db
     return success(request, await service.delete_indent_document(db, indent_id, document_id, user))
 
 
-# ─── Approval Workflow ───────────────────────────────────────────────────────
+# ─── Approval Workflow (by stage convenience + by approval_id) ───────────────
 
 @router.post("/indents/{indent_id}/approvals/assign", status_code=status.HTTP_201_CREATED, summary="Configure sequential, parallel or hybrid approvers for an indent")
 async def assign_approvers(indent_id: str, payload: AssignApproversPayload, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.assign_approvers(db, indent_id, payload, user))
+    rows = await service.assign_approvers(db, indent_id, payload, user)
+    await sync_service.sync_indent_pointer_fields(db, indent_id)
+    return success(request, rows)
 
 
 @router.get("/indents/{indent_id}/approvals", summary="Get full immutable approval history for an indent")
 async def list_approvals(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    vis = await sync_service.get_shared_indent_visibility(db, indent_id, user)
+    if not vis["can_view"] or "approvals" not in vis["visible_tabs"]:
+        raise HTTPException(status_code=403, detail="You do not have permission to view internal approval history.")
     return success(request, await service.list_indent_approvals(db, indent_id, user))
+
+
+@router.post("/indents/{indent_id}/approvals/approve", summary="Approve caller's currently assigned pending approval stage")
+async def approve_current(indent_id: str, request: Request, payload: ApprovalDecisionPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
+    res = await sync_service.decide_current_approval_convenience(db, indent_id, "APPROVED", payload or ApprovalDecisionPayload(), user)
+    ev = _decision_event_name(res["approval"].get("stage"), "APPROVED")
+    await sync_service.broadcast_indent_event(db, ev, res["indent"]["indent_id"], user, remarks=(payload.remarks if payload else None))
+    return success(request, res)
+
+
+@router.post("/indents/{indent_id}/approvals/reject", summary="Reject caller's currently assigned pending approval stage")
+async def reject_current(indent_id: str, payload: ApprovalDecisionPayload, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    res = await sync_service.decide_current_approval_convenience(db, indent_id, "REJECTED", payload, user)
+    ev = _decision_event_name(res["approval"].get("stage"), "REJECTED")
+    await sync_service.broadcast_indent_event(db, ev, res["indent"]["indent_id"], user, remarks=payload.remarks)
+    return success(request, res)
+
+
+@router.post("/indents/{indent_id}/approvals/return", summary="Return caller's currently assigned indent for correction")
+async def return_current(indent_id: str, payload: ApprovalDecisionPayload, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
+    res = await sync_service.decide_current_approval_convenience(db, indent_id, "RETURNED", payload, user)
+    await sync_service.broadcast_indent_event(db, "indent.returned", res["indent"]["indent_id"], user, remarks=payload.remarks)
+    return success(request, res)
 
 
 @router.post("/indents/{indent_id}/approvals/{approval_id}/approve", summary="Approve an assigned indent approval stage")
 async def approve_stage(indent_id: str, approval_id: str, request: Request, payload: ApprovalDecisionPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.decide_approval(db, indent_id, approval_id, "APPROVED", payload or ApprovalDecisionPayload(), user))
+    res = await service.decide_approval(db, indent_id, approval_id, "APPROVED", payload or ApprovalDecisionPayload(), user)
+    ev = _decision_event_name(res["approval"].get("stage"), "APPROVED")
+    await sync_service.broadcast_indent_event(db, ev, res["indent"]["indent_id"], user, remarks=(payload.remarks if payload else None))
+    return success(request, res)
 
 
 @router.post("/indents/{indent_id}/approvals/{approval_id}/reject", summary="Reject an assigned indent approval stage (remarks required)")
 async def reject_stage(indent_id: str, approval_id: str, payload: ApprovalDecisionPayload, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.decide_approval(db, indent_id, approval_id, "REJECTED", payload, user))
+    res = await service.decide_approval(db, indent_id, approval_id, "REJECTED", payload, user)
+    ev = _decision_event_name(res["approval"].get("stage"), "REJECTED")
+    await sync_service.broadcast_indent_event(db, ev, res["indent"]["indent_id"], user, remarks=payload.remarks)
+    return success(request, res)
 
 
 @router.post("/indents/{indent_id}/approvals/{approval_id}/return", summary="Return an indent for correction (remarks required)")
 async def return_stage(indent_id: str, approval_id: str, payload: ApprovalDecisionPayload, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.decide_approval(db, indent_id, approval_id, "RETURNED", payload, user))
+    res = await service.decide_approval(db, indent_id, approval_id, "RETURNED", payload, user)
+    await sync_service.broadcast_indent_event(db, "indent.returned", res["indent"]["indent_id"], user, remarks=payload.remarks)
+    return success(request, res)
 
 
 # ─── RFQ & AI Matching Integration ───────────────────────────────────────────
@@ -265,9 +392,32 @@ async def return_stage(indent_id: str, approval_id: str, payload: ApprovalDecisi
     responses={409: {"description": "Indent not approved or duplicate RFQ"}},
 )
 async def generate_rfq(indent_id: str, request: Request, payload: GenerateRfqPayload | None = None, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.generate_rfq_from_indent(db, indent_id, payload or GenerateRfqPayload(), user))
+    res = await service.generate_rfq_from_indent(db, indent_id, payload or GenerateRfqPayload(), user)
+    # Link rfq_id directly onto the single authoritative indent record
+    await db.indents.update_one(
+        {"indent_id": res["indent"]["indent_id"]},
+        {"$set": {"rfq_id": res["rfq"]["rfq_id"]}},
+    )
+    invited = [inv["vendor_id"] for inv in (res["rfq"].get("invitations") or []) if inv.get("vendor_id")]
+    await sync_service.broadcast_indent_event(
+        db,
+        "indent.rfq_created",
+        res["indent"]["indent_id"],
+        user,
+        invited_vendor_ids=invited,
+    )
+    return success(request, res)
 
 
 @router.get("/indents/{indent_id}/rfqs", summary="List RFQs generated from this indent")
 async def list_rfqs(indent_id: str, request: Request, db=Depends(get_db), user=Depends(get_current_user)):
-    return success(request, await service.list_indent_rfqs(db, indent_id, user))
+    vis = await sync_service.get_shared_indent_visibility(db, indent_id, user)
+    if not vis["can_view"] or "rfqs" not in vis["visible_tabs"]:
+        raise HTTPException(status_code=403, detail="Not authorized to view RFQs for this indent.")
+    rows = await service.list_indent_rfqs(db, indent_id, user)
+    if vis["hide_internal_remarks"]:
+        uid_str = str(user["_id"])
+        for r in rows:
+            r["responses"] = [resp for resp in (r.get("responses") or []) if resp.get("submitted_by") == uid_str]
+            r.pop("estimated_budget_paise", None)
+    return success(request, rows)

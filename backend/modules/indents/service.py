@@ -1262,7 +1262,8 @@ async def generate_rfq_from_indent(
     user: dict[str, Any],
 ) -> dict[str, Any]:
     indent = await get_indent_or_404(db, indent_id)
-    await assert_indent_access(db, indent, user, require_owner=True)
+    if not has_any_role(user, ("procurement_officer",)):
+        await assert_indent_access(db, indent, user, require_owner=True)
 
     status_val = indent.get("status")
     if status_val in {"REJECTED", "CANCELLED"}:

@@ -12,7 +12,7 @@ import {
   type IndentDetailPayload,
 } from './types';
 
-type TabKey = 'overview' | 'boq' | 'documents' | 'approvals' | 'timeline' | 'rfqs';
+type TabKey = 'overview' | 'boq' | 'documents' | 'approvals' | 'timeline' | 'rfqs' | 'manufacturing';
 type ApproverOption = { user_id: string; full_name: string; account_type: string; email: string };
 type MatchPreview = { vendor_id: string; company_name: string; score: number; state?: string };
 
@@ -201,10 +201,15 @@ export default function IndentDetailModal({
   }
 
   const ind = detail?.indent;
+  const vis = detail?.visibility;
+  const allowedActions = new Set(vis?.allowed_actions ?? []);
+  const visibleTabs = new Set(vis?.visible_tabs ?? ['overview', 'boq', 'documents', 'approvals', 'timeline', 'rfqs', 'manufacturing']);
   const activeIdx = ind ? stepIdx(ind.status) : 0;
   const isHalted = ind?.status === 'REJECTED' || ind?.status === 'CANCELLED';
-  const canEdit = ind && (ind.status === 'DRAFT' || ind.status === 'RETURNED');
+  const canEdit = allowedActions.has('edit');
+  const canUploadDocs = allowedActions.has('upload_documents');
   const canDownload = (docId: string) => `/api/v1/indents/${indentId}/documents/${docId}/download`;
+  const mfg = detail?.manufacturing;
 
   return (
     <div className="ind-modal-backdrop" onClick={onClose}>
@@ -250,22 +255,58 @@ export default function IndentDetailModal({
                 {canEdit && (
                   <>
                     <button type="button" className="company-secondary" onClick={() => onEdit(ind.indent_id)}>✎ Edit Draft</button>
-                    <button type="button" className="company-primary" disabled={busy} onClick={() => void handleLifecycle('submit')}>Submit for Approval</button>
+                    {allowedActions.has('submit') && (
+                      <button type="button" className="company-primary" disabled={busy} onClick={() => void handleLifecycle('submit')}>Submit for Approval</button>
+                    )}
                   </>
                 )}
-                {ind.status !== 'APPROVED' && ind.status !== 'RFQ_CREATED' && ind.status !== 'CANCELLED' && ind.status !== 'REJECTED' && (
+                {allowedActions.has('assign_approver') && (
                   <button type="button" className="company-secondary" onClick={() => void openAssignModal()}>Assign Approvers</button>
                 )}
-                {['TECHNICAL_REVIEW', 'FINANCIAL_REVIEW', 'FINAL_APPROVAL', 'SUBMITTED'].includes(ind.status) && (
+                {allowedActions.has('approve') && vis?.pending_approval_id && (
+                  <>
+                    <button
+                      type="button"
+                      className="ws-action-btn success"
+                      onClick={() => {
+                        const ap = detail.approvals.find((a) => a.approval_id === vis.pending_approval_id);
+                        if (ap) { setDecisionModal({ approval: ap, mode: 'approve' }); setRemarks(''); }
+                      }}
+                    >
+                      ✓ Approve ({stageLabel(vis.pending_stage ?? '')})
+                    </button>
+                    <button
+                      type="button"
+                      className="ws-action-btn"
+                      onClick={() => {
+                        const ap = detail.approvals.find((a) => a.approval_id === vis.pending_approval_id);
+                        if (ap) { setDecisionModal({ approval: ap, mode: 'return' }); setRemarks(''); }
+                      }}
+                    >
+                      ↩ Return
+                    </button>
+                    <button
+                      type="button"
+                      className="ws-action-btn danger"
+                      onClick={() => {
+                        const ap = detail.approvals.find((a) => a.approval_id === vis.pending_approval_id);
+                        if (ap) { setDecisionModal({ approval: ap, mode: 'reject' }); setRemarks(''); }
+                      }}
+                    >
+                      ✕ Reject
+                    </button>
+                  </>
+                )}
+                {allowedActions.has('hold') && (
                   <button type="button" className="company-secondary" disabled={busy} onClick={() => void handleLifecycle('hold')}>Put On Hold</button>
                 )}
-                {ind.status === 'ON_HOLD' && (
+                {allowedActions.has('resume') && (
                   <button type="button" className="company-primary" disabled={busy} onClick={() => void handleLifecycle('resume')}>Resume Review</button>
                 )}
-                {ind.status === 'APPROVED' && (
+                {allowedActions.has('generate_rfq') && (
                   <button type="button" className="company-primary" onClick={() => setTab('rfqs')}>Generate RFQ &amp; AI Match</button>
                 )}
-                {['DRAFT', 'SUBMITTED', 'TECHNICAL_REVIEW', 'FINANCIAL_REVIEW', 'FINAL_APPROVAL', 'RETURNED', 'ON_HOLD'].includes(ind.status) && (
+                {allowedActions.has('cancel') && (
                   <button type="button" className="ws-action-btn danger" disabled={busy} onClick={() => void handleLifecycle('cancel')}>Cancel Indent</button>
                 )}
               </div>
@@ -273,12 +314,13 @@ export default function IndentDetailModal({
               <div className="ws-phase-tabs">
                 {([
                   ['overview', 'Overview'],
-                  ['boq', `BOQ Items (${detail.items.length})`],
+                  ['boq', `BOQ (${detail.items.length})`],
                   ['documents', `Documents (${detail.documents.length})`],
-                  ['approvals', `Approval History (${detail.approvals.length})`],
+                  ['approvals', `Approval Workflow (${detail.approvals.length})`],
                   ['timeline', `Activity Timeline (${detail.audit_logs.length})`],
-                  ['rfqs', `Related RFQs (${detail.rfqs.length})`],
-                ] as [TabKey, string][]).map(([k, lbl]) => (
+                  ['rfqs', `RFQ (${detail.rfqs.length})`],
+                  ['manufacturing', 'Manufacturing'],
+                ] as [TabKey, string][]).filter(([k]) => visibleTabs.has(k)).map(([k, lbl]) => (
                   <button key={k} type="button" className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
                     {lbl}
                   </button>
@@ -345,6 +387,7 @@ export default function IndentDetailModal({
 
               {tab === 'documents' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {canUploadDocs && (
                   <div className="ind-upload-zone">
                     <div className="ws-form-grid">
                       <label>
@@ -372,6 +415,7 @@ export default function IndentDetailModal({
                       </label>
                     </div>
                   </div>
+                  )}
                   {detail.documents.length === 0 ? (
                     <div className="ind-empty">No documents uploaded yet.</div>
                   ) : (
@@ -494,6 +538,63 @@ export default function IndentDetailModal({
                       </div>
                     ))
                   )}
+                </div>
+              )}
+
+              {tab === 'manufacturing' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                  <div className="ind-section">
+                    <h3>Work Orders / Purchase Orders ({mfg?.work_orders.length ?? 0})</h3>
+                    {(mfg?.work_orders ?? []).length === 0 ? (
+                      <p className="ws-muted" style={{ margin: 0 }}>No work order issued yet for this indent.</p>
+                    ) : (
+                      mfg!.work_orders.map((wo) => (
+                        <div key={wo.order_id} className="ind-doc-row">
+                          <div><strong>{wo.order_id} — {wo.title}</strong><div className="ind-row-sub">{formatPaise(wo.amount_paise)} · Due {formatDate(wo.delivery_due_date)}</div></div>
+                          <span className="ind-badge ind-status-APPROVED">{wo.status.toUpperCase()}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="ind-section">
+                    <h3>Manufacturing Projects ({mfg?.projects.length ?? 0})</h3>
+                    {(mfg?.projects ?? []).length === 0 ? (
+                      <p className="ws-muted" style={{ margin: 0 }}>No active manufacturing project linked yet.</p>
+                    ) : (
+                      mfg!.projects.map((p) => (
+                        <div key={p.project_id} className="ind-doc-row">
+                          <div><strong>{p.project_id} — {p.title}</strong><div className="ind-row-sub">Progress: {p.progress ?? 0}% · Vendor: {p.vendor_id || 'TBD'}</div></div>
+                          <span className="ind-badge ind-status-TECHNICAL_REVIEW">{p.status.toUpperCase()}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="ind-section">
+                    <h3>Quality Inspections ({mfg?.inspections.length ?? 0})</h3>
+                    {(mfg?.inspections ?? []).length === 0 ? (
+                      <p className="ws-muted" style={{ margin: 0 }}>No inspections recorded yet.</p>
+                    ) : (
+                      mfg!.inspections.map((ins) => (
+                        <div key={ins.inspection_id} className="ind-doc-row">
+                          <div><strong>{ins.inspection_id} — {ins.title}</strong><div className="ind-row-sub">Scheduled {formatDate(ins.scheduled_date)} · Result: {ins.result || 'Pending'}</div></div>
+                          <span className="ind-badge ind-status-FINANCIAL_REVIEW">{ins.status.toUpperCase()}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="ind-section">
+                    <h3>Deliveries ({mfg?.deliveries.length ?? 0})</h3>
+                    {(mfg?.deliveries ?? []).length === 0 ? (
+                      <p className="ws-muted" style={{ margin: 0 }}>No batch deliveries recorded yet.</p>
+                    ) : (
+                      mfg!.deliveries.map((dlv) => (
+                        <div key={dlv.delivery_id} className="ind-doc-row">
+                          <div><strong>{dlv.batch_number} ({dlv.quantity} {dlv.unit || 'units'})</strong><div className="ind-row-sub">{dlv.carrier || 'Carrier TBD'} · {dlv.tracking_ref || '—'}</div></div>
+                          <span className="ind-badge ind-status-RFQ_CREATED">{dlv.status.toUpperCase()}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               )}
             </>

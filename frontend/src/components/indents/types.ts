@@ -158,6 +158,27 @@ export type IndentRecord = {
   approved_at?: string | null;
 };
 
+export type IndentVisibility = {
+  can_view: boolean;
+  role_view: string;
+  permissions: string[];
+  allowed_actions: string[];
+  visible_tabs: string[];
+  pending_approval_id?: string | null;
+  pending_stage?: string | null;
+  hide_internal_remarks: boolean;
+  hide_confidential_financials: boolean;
+  is_owner: boolean;
+  is_creator: boolean;
+};
+
+export type IndentManufacturing = {
+  projects: { project_id: string; title: string; status: string; progress?: number; vendor_id?: string }[];
+  work_orders: { order_id: string; title: string; status: string; amount_paise?: number; delivery_due_date?: string }[];
+  inspections: { inspection_id: string; title: string; status: string; result?: string; scheduled_date?: string }[];
+  deliveries: { delivery_id: string; batch_number: string; quantity: number; unit?: string; status: string; carrier?: string; tracking_ref?: string }[];
+};
+
 export type IndentDetailPayload = {
   indent: IndentRecord;
   items: IndentItem[];
@@ -165,6 +186,8 @@ export type IndentDetailPayload = {
   approvals: IndentApproval[];
   audit_logs: IndentAuditLog[];
   rfqs: IndentRfq[];
+  manufacturing?: IndentManufacturing;
+  visibility?: IndentVisibility;
 };
 
 export type IndentSummaryPayload = {
@@ -185,6 +208,7 @@ export type IndentSummaryPayload = {
 };
 
 export type IndentViewId =
+  | 'indents-role-dash'
   | 'indents-dashboard'
   | 'indents-new'
   | 'indents-all'

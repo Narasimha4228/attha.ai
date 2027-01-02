@@ -5,6 +5,7 @@ import IndentDetailModal from './IndentDetailModal';
 import IndentForm from './IndentForm';
 import IndentListView from './IndentListView';
 import PendingApprovalsView from './PendingApprovalsView';
+import RoleDashboardView from './RoleDashboardView';
 import './indents.css';
 import type { IndentViewId } from './types';
 
@@ -37,6 +38,19 @@ export default function IndentManagement({
 
   return (
     <>
+      {view === 'indents-role-dash' && (
+        <RoleDashboardView
+          key={`rdash-${refreshTick}`}
+          user={user}
+          onNavigate={(v) => {
+            if (v === 'indents-new') setEditIndentId(null);
+            onNavigate(v);
+          }}
+          onOpenIndent={openIndent}
+          onNotify={onNotify}
+        />
+      )}
+
       {view === 'indents-dashboard' && (
         <IndentDashboard
           key={`dash-${refreshTick}`}

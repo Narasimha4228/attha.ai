@@ -92,8 +92,10 @@ export default function OverviewDashboard({
               ● {online ? 'All systems online' : 'Service degraded'}
             </span>
           )}
-          <button className="company-primary" onClick={() => onNavigate('indents-new')}>＋ Raise Indent</button>
-          <button className="company-secondary" onClick={() => onNavigate('requirements')}>New Requirement</button>
+          {['buyer', 'facilitation_centre', 'administrator'].includes(user.account_type) && (
+            <button className="company-primary" onClick={() => onNavigate('indents-new')}>＋ Raise Indent</button>
+          )}
+          <button className="company-secondary" onClick={() => onNavigate('indents-role-dash')}>My Role Dashboard</button>
           <button className="company-secondary" onClick={() => onNavigate('matching')}>Find Manufacturers</button>
         </div>
       </div>

@@ -19,14 +19,15 @@ const SPECIAL_ITEMS: NavItem[] = [
   { id: 'ledger', label: 'Settlement & Ledger', icon: '📒', phase: 'Finance' },
 ];
 
-const INDENT_MENU_ITEMS: { id: IndentViewId; label: string; icon: string }[] = [
-  { id: 'indents-dashboard', label: 'Indent Dashboard', icon: '📊' },
-  { id: 'indents-new', label: 'Raise New Indent', icon: '＋' },
+const INDENT_MENU_ITEMS: { id: IndentViewId; label: string; icon: string; creatorOnly?: boolean; hideForManufacturer?: boolean }[] = [
+  { id: 'indents-role-dash', label: 'My Role Dashboard', icon: '⚡' },
+  { id: 'indents-dashboard', label: 'Indent Dashboard', icon: '📊', hideForManufacturer: true },
+  { id: 'indents-new', label: 'Raise New Indent', icon: '＋', creatorOnly: true },
   { id: 'indents-all', label: 'All Indents', icon: '📋' },
-  { id: 'indents-drafts', label: 'Draft Indents', icon: '📝' },
-  { id: 'indents-pending', label: 'Pending Approvals', icon: '⏳' },
-  { id: 'indents-approved', label: 'Approved Indents', icon: '✅' },
-  { id: 'indents-rejected', label: 'Rejected / Returned Indents', icon: '↩' },
+  { id: 'indents-drafts', label: 'Draft Indents', icon: '📝', creatorOnly: true },
+  { id: 'indents-pending', label: 'Pending Approvals', icon: '⏳', hideForManufacturer: true },
+  { id: 'indents-approved', label: 'Approved Indents', icon: '✅', hideForManufacturer: true },
+  { id: 'indents-rejected', label: 'Rejected / Returned Indents', icon: '↩', hideForManufacturer: true },
   { id: 'indents-tracking', label: 'Indent Tracking', icon: '🚚' },
 ];
 
@@ -188,7 +189,13 @@ export default function ManufacturerWorkspace({
           </button>
           {indentMenuOpen && (
             <div className="ind-submenu">
-              {INDENT_MENU_ITEMS.map((item) => (
+              {INDENT_MENU_ITEMS.filter((item) => {
+                const canCreate = ['buyer', 'facilitation_centre', 'administrator'].includes(user.account_type);
+                const mfgOnly = isVendor && user.account_type !== 'administrator';
+                if (item.creatorOnly && !canCreate) return false;
+                if (item.hideForManufacturer && mfgOnly) return false;
+                return true;
+              }).map((item) => (
                 <button
                   key={item.id}
                   type="button"
