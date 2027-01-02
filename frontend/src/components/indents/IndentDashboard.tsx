@@ -3,9 +3,11 @@ import { api, formatDate, formatPaise } from '../../api';
 import { STATUS_COLORS, STATUS_LABELS, type IndentSummaryPayload, type IndentViewId } from './types';
 
 export default function IndentDashboard({
+  canCreate,
   onNavigate,
   onOpenIndent,
 }: {
+  canCreate: boolean;
   onNavigate: (view: IndentViewId) => void;
   onOpenIndent: (indentId: string) => void;
 }) {
@@ -46,9 +48,11 @@ export default function IndentDashboard({
           <button type="button" className="company-secondary" onClick={() => void load()} disabled={loading}>
             ↻ Refresh
           </button>
-          <button type="button" className="company-primary" onClick={() => onNavigate('indents-new')}>
-            ＋ Raise New Indent
-          </button>
+          {canCreate && (
+            <button type="button" className="company-primary" onClick={() => onNavigate('indents-new')}>
+              ＋ Raise New Indent
+            </button>
+          )}
         </div>
       </div>
 

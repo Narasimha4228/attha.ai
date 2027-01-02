@@ -22,6 +22,7 @@ function stepIndexFor(status: string): number {
 export default function IndentListView({
   title,
   subtitle,
+  canCreate,
   defaultStatusFilter,
   showTrackingBars,
   onNavigate,
@@ -31,6 +32,7 @@ export default function IndentListView({
 }: {
   title: string;
   subtitle: string;
+  canCreate: boolean;
   defaultStatusFilter?: string;
   showTrackingBars?: boolean;
   onNavigate: (view: IndentViewId) => void;
@@ -121,9 +123,11 @@ export default function IndentListView({
           <button type="button" className="company-secondary" onClick={() => void load()} disabled={loading}>
             ↻ Refresh
           </button>
-          <button type="button" className="company-primary" onClick={() => onNavigate('indents-new')}>
-            ＋ Raise New Indent
-          </button>
+          {canCreate && (
+            <button type="button" className="company-primary" onClick={() => onNavigate('indents-new')}>
+              ＋ Raise New Indent
+            </button>
+          )}
         </div>
       </div>
 

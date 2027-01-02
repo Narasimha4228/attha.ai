@@ -24,6 +24,7 @@ export default function IndentManagement({
   const [selectedTab, setSelectedTab] = useState<string | undefined>(undefined);
   const [editIndentId, setEditIndentId] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const canCreate = ['buyer', 'facilitation_centre', 'administrator'].includes(user.account_type);
 
   function openIndent(indentId: string, tab?: string) {
     setSelectedIndentId(indentId);
@@ -54,6 +55,7 @@ export default function IndentManagement({
       {view === 'indents-dashboard' && (
         <IndentDashboard
           key={`dash-${refreshTick}`}
+          canCreate={canCreate}
           onNavigate={(v) => {
             if (v === 'indents-new') setEditIndentId(null);
             onNavigate(v);
@@ -84,6 +86,7 @@ export default function IndentManagement({
       {view === 'indents-all' && (
         <IndentListView
           key={`all-${refreshTick}`}
+          canCreate={canCreate}
           title="All Indents"
           subtitle="Search, filter, sort, and manage every manufacturing indent raised by your Principal organisation."
           onNavigate={(v) => {
@@ -99,6 +102,7 @@ export default function IndentManagement({
       {view === 'indents-drafts' && (
         <IndentListView
           key={`drafts-${refreshTick}`}
+          canCreate={canCreate}
           title="Draft Indents"
           subtitle="Incomplete indents saved as draft. Edit, validate, and submit for approval when ready."
           defaultStatusFilter="DRAFT"
@@ -123,6 +127,7 @@ export default function IndentManagement({
       {view === 'indents-approved' && (
         <IndentListView
           key={`approved-${refreshTick}`}
+          canCreate={canCreate}
           title="Approved Indents"
           subtitle="Fully approved indents ready for RFQ generation and AI manufacturer matchmaking."
           defaultStatusFilter="APPROVED"
@@ -139,6 +144,7 @@ export default function IndentManagement({
       {view === 'indents-rejected' && (
         <IndentListView
           key={`rejected-${refreshTick}`}
+          canCreate={canCreate}
           title="Rejected / Returned Indents"
           subtitle="Review reviewer remarks, revise returned indents, and resubmit for approval."
           defaultStatusFilter="REJECTED,RETURNED"
@@ -155,6 +161,7 @@ export default function IndentManagement({
       {view === 'indents-tracking' && (
         <IndentListView
           key={`tracking-${refreshTick}`}
+          canCreate={canCreate}
           title="Indent Tracking"
           subtitle="End-to-end visual progress tracker from Draft through Approvals to RFQ creation."
           showTrackingBars
